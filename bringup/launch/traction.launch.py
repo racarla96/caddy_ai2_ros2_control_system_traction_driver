@@ -35,6 +35,16 @@ def generate_launch_description():
         parameters=[{"robot_description": robot_description}, config],
         output="both",
     )
+    # En Jazzy el controller_manager lee la descripción del topic
+    # ~/robot_description (latched), no del parámetro: hace falta un
+    # robot_state_publisher en el mismo namespace que la publique.
+    robot_state_pub = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        namespace="traction",
+        parameters=[{"robot_description": robot_description}],
+        output="both",
+    )
     spawner_inactive = Node(
         package="controller_manager",
         executable="spawner",
@@ -53,6 +63,7 @@ def generate_launch_description():
         DeclareLaunchArgument("activate", default_value="false",
                               description="Activar el controlador al arrancar"),
         control_node,
+        robot_state_pub,
         spawner_inactive,
         spawner_active,
     ])
