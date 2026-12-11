@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -66,6 +68,8 @@ protected:
 
   // RT-safe velocity storage (written by subscription callback, read in update)
   std::atomic<double> target_velocity_mps_{0.0};
+  // steady_clock time (ns) of the last ~/reference message; 0 = never received
+  std::atomic<int64_t> last_reference_ns_{0};
 
   // Multiplicity / phase counters
   int frequency_ratio_{1};

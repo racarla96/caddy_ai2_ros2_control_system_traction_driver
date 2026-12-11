@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- URDF mínimo para el controller_manager de la tracción.
+     TractionDriverController no usa interfaces de ros2_control (habla CAN
+     directamente), pero el controller_manager necesita al menos un componente
+     de hardware: se usa un mock con una articulación ficticia. -->
+<robot name="traction_cm">
+  <link name="base_link"/>
+  <link name="traction_dummy_link"/>
+  <joint name="traction_dummy_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="traction_dummy_link"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <ros2_control name="traction_dummy" type="system">
+    <hardware>
+      <plugin>mock_components/GenericSystem</plugin>
+    </hardware>
+    <joint name="traction_dummy_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+</robot>

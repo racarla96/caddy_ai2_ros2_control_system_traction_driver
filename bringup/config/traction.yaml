@@ -1,0 +1,17 @@
+/traction/controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    traction_driver_controller:
+      type: caddy_ai2_ros2_control_system_traction_driver/TractionDriverController
+
+/traction/traction_driver_controller:
+  ros__parameters:
+    interface_name: can_trac_drv
+    controller_manager_frequency_hz: 100.0
+    hardware_sample_frequency_hz: 100.0
+    read_multiplicity: 1
+    write_multiplicity: 4        # 0x226 a 25 Hz (el Curtis emite su estado a ~25 Hz)
+    read_offset: 0
+    write_offset: 1
+    reference_timeout_s: 0.5     # sin ~/reference reciente → throttle 0
+    max_velocity_mps: 1.0        # límite para pruebas (paso de persona ≈ 1 m/s)

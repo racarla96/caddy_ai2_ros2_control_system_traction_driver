@@ -73,6 +73,11 @@ install(
   RUNTIME DESTINATION bin
 )
 
+install(
+  DIRECTORY bringup description
+  DESTINATION share/${PROJECT_NAME}
+)
+
 # Install scripts with executable permissions
 install(PROGRAMS
   scripts/setup_can_trac_drv.sh

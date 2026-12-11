@@ -75,3 +75,25 @@ traction_driver_controller:
         gt<>: [-1]
       }
     }
+
+  reference_timeout_s:
+    {
+      type: double,
+      default_value: 0.5,
+      description: "If no ~/reference message arrives for this long, the throttle command falls back to 0 (safety). 0 disables the timeout.",
+      read_only: true,
+      validation: {
+        gt_eq<>: [0.0]
+      }
+    }
+
+  max_velocity_mps:
+    {
+      type: double,
+      default_value: 1.0,
+      description: "Absolute limit applied to ~/reference before converting to throttle [m/s].",
+      read_only: true,
+      validation: {
+        gt<>: [0.0]
+      }
+    }

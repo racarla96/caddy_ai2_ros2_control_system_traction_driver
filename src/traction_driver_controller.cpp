@@ -1,5 +1,7 @@
 #include "caddy_ai2_ros2_control_system_traction_driver/traction_driver_controller.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <memory>
@@ -66,7 +68,9 @@ controller_interface::CallbackReturn TractionDriverController::on_configure(
     effective_write_multiplicity_ = static_cast<int>(params_.write_multiplicity) * frequency_ratio_;
 
     RCLCPP_INFO(get_node()->get_logger(), "CAN interface    : %s",  params_.interface_name.c_str());
-    RCLCPP_INFO(get_node()->get_logger(), "Max velocity     : %.3f m/s", MAX_V_MPS);
+    RCLCPP_INFO(get_node()->get_logger(), "Max velocity     : %.3f m/s (throttle full scale)", MAX_V_MPS);
+    RCLCPP_INFO(get_node()->get_logger(), "Reference limit  : ±%.3f m/s, timeout %.2f s",
+                params_.max_velocity_mps, params_.reference_timeout_s);
     RCLCPP_INFO(get_node()->get_logger(), "Freq ratio       : %d",  frequency_ratio_);
     RCLCPP_INFO(get_node()->get_logger(), "Eff read mult    : %d",  effective_read_multiplicity_);
     RCLCPP_INFO(get_node()->get_logger(), "Eff write mult   : %d",  effective_write_multiplicity_);
@@ -78,6 +82,10 @@ controller_interface::CallbackReturn TractionDriverController::on_configure(
       "~/reference", rclcpp::SensorDataQoS(),
       [this](const std_msgs::msg::Float64::SharedPtr msg) {
         target_velocity_mps_.store(msg->data, std::memory_order_relaxed);
+        last_reference_ns_.store(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count(),
+          std::memory_order_relaxed);
       });
 
     // Publishers: motor state feedback
@@ -120,6 +128,10 @@ controller_interface::CallbackReturn TractionDriverController::on_activate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
   RCLCPP_INFO(get_node()->get_logger(), "Activating TractionDriverController...");
+
+  // Never resume with a stale reference from a previous activation
+  target_velocity_mps_.store(0.0, std::memory_order_relaxed);
+  last_reference_ns_.store(0, std::memory_order_relaxed);
 
   if (!can_interface_->init())
   {
@@ -238,7 +250,21 @@ controller_interface::return_type TractionDriverController::update(
   {
     write_counter_ = 0;
 
-    const double velocity = target_velocity_mps_.load(std::memory_order_relaxed);
+    // Safety: the reference must be refreshed. Without a recent message the
+    // throttle falls back to 0 (before, the last value was kept forever).
+    double velocity = target_velocity_mps_.load(std::memory_order_relaxed);
+    if (params_.reference_timeout_s > 0.0)
+    {
+      const int64_t last_ns = last_reference_ns_.load(std::memory_order_relaxed);
+      const int64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+      if (last_ns == 0 ||
+          static_cast<double>(now_ns - last_ns) * 1e-9 > params_.reference_timeout_s)
+      {
+        velocity = 0.0;
+      }
+    }
+    velocity = std::clamp(velocity, -params_.max_velocity_mps, params_.max_velocity_mps);
 
     // Convert m/s → throttle value in [-SHRT_MAX, SHRT_MAX]
     int throttle_value = static_cast<int>(
