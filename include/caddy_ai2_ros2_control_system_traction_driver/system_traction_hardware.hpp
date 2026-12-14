@@ -69,6 +69,11 @@ private:
   int    reset_wait_s_ = 5;          // espera tras el reset del Curtis
   int    write_every_n_ = 2;         // enviar 0x226 cada N ciclos (50 Hz / 2 = 25 Hz)
   int    write_counter_ = 0;
+  // Rampa de la consigna (m/s²). Un escalón grande de golpe hace saltar el fallo
+  // 47 (HPD) del Curtis (visto 2026-12-14); 0 = sin rampa.
+  double max_accel_mps2_ = 0.5;
+  double max_decel_mps2_ = 1.5;
+  double ramped_mps_ = 0.0;          // consigna enviada tras la rampa
 
   std::unique_ptr<SocketCANInterface> can_;
   std::unique_ptr<TractionDriver> driver_;

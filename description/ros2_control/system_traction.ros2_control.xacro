@@ -15,6 +15,9 @@
         <!-- -1 si al mandar velocidad positiva el coche va hacia atrás -->
         <param name="velocity_sign">1</param>
         <param name="reset_wait_s">5</param>
+        <!-- Rampa de la consigna (m/s²): un escalón grande de golpe da fallo 47 (HPD) -->
+        <param name="max_accel_mps2">0.5</param>
+        <param name="max_decel_mps2">1.5</param>
         <!-- Consigna 0x226 cada N ciclos del CM (1 = 50 Hz; 2 = 25 Hz como el TractionDriverController) -->
         <param name="write_every_n_cycles">1</param>
       </hardware>

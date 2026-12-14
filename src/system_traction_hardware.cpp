@@ -64,6 +64,8 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_init(
   reset_wait_s_       = static_cast<int>(param_double(info_, "reset_wait_s", 5.0));
   // El TractionDriverController que se probó en el coche enviaba la consigna a 25 Hz
   // (CM 100 Hz, write_multiplicity 4); con el CM a 50 Hz → cada 2 ciclos.
+  max_accel_mps2_     = param_double(info_, "max_accel_mps2", 0.5);
+  max_decel_mps2_     = param_double(info_, "max_decel_mps2", 1.5);
   write_every_n_      = std::max(1, static_cast<int>(param_double(info_, "write_every_n_cycles", 1.0)));
 
   if (wheel_radius_ <= 0.0 || max_velocity_mps_ <= 0.0) {
@@ -73,9 +75,10 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_init(
 
   RCLCPP_INFO(logger(),
     "on_init OK — CAN:%s  joint:%s  r=%.3f m  límite ±%.2f m/s  signo %+.0f  "
-    "(fondo de escala throttle %.2f m/s)  0x226 cada %d ciclos",
+    "(fondo de escala throttle %.2f m/s)  0x226 cada %d ciclos  rampa +%.2f/-%.2f m/s²",
     can_interface_name_.c_str(), info_.joints[0].name.c_str(), wheel_radius_,
-    max_velocity_mps_, velocity_sign_, MAX_V_MPS, write_every_n_);
+    max_velocity_mps_, velocity_sign_, MAX_V_MPS, write_every_n_,
+    max_accel_mps2_, max_decel_mps2_);
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -111,6 +114,7 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_activate(
   }
 
   cmd_velocity_ = 0.0;
+  ramped_mps_ = 0.0;
   state_velocity_ = 0.0;
   last_logged_flags_ = -1;
 
@@ -133,6 +137,7 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_deactivate(
     send_throttle(0.0);
   }
   cmd_velocity_ = 0.0;
+  ramped_mps_ = 0.0;
   RCLCPP_INFO(logger(), "Tracción desactivada (throttle 0)");
   return hardware_interface::CallbackReturn::SUCCESS;
 }
@@ -176,7 +181,7 @@ hardware_interface::return_type SystemTractionHardware::read(
 }
 
 hardware_interface::return_type SystemTractionHardware::write(
-  const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
+  const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
 {
   if (!can_ || !driver_) {
     return hardware_interface::return_type::OK;
@@ -187,7 +192,26 @@ hardware_interface::return_type SystemTractionHardware::write(
   write_counter_ = 0;
   // NaN = sin controlador / sin referencia → parar
   const double v = std::isfinite(cmd_velocity_) ? cmd_velocity_ * wheel_radius_ : 0.0;
-  send_throttle(velocity_sign_ * v);
+  // Rampa: acelera como mucho max_accel_mps2 y frena como mucho max_decel_mps2
+  // (frenar = acercarse a 0). El corte de verdad lo hace el Interlock del PLC.
+  // Sin Interlock no se manda acelerador (acelerador antes que Interlock = HPD, 47)
+  // y la rampa vuelve a empezar desde 0 cuando el PLC lo conceda.
+  const double target = driver_->get_interlock() ?
+    std::clamp(v, -max_velocity_mps_, max_velocity_mps_) : 0.0;
+  if (!driver_->get_interlock()) {
+    ramped_mps_ = 0.0;
+  }
+  const double dt = period.seconds() * static_cast<double>(write_every_n_);
+  const bool braking = std::abs(target) < std::abs(ramped_mps_) ||
+                       (target * ramped_mps_ < 0.0);
+  const double rate = braking ? max_decel_mps2_ : max_accel_mps2_;
+  if (rate > 0.0 && dt > 0.0) {
+    const double step = rate * dt;
+    ramped_mps_ += std::clamp(target - ramped_mps_, -step, step);
+  } else {
+    ramped_mps_ = target;
+  }
+  send_throttle(velocity_sign_ * ramped_mps_);
   return hardware_interface::return_type::OK;
 }
 
