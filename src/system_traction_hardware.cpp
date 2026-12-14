@@ -64,7 +64,7 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_init(
   reset_wait_s_       = static_cast<int>(param_double(info_, "reset_wait_s", 5.0));
   // El TractionDriverController que se probó en el coche enviaba la consigna a 25 Hz
   // (CM 100 Hz, write_multiplicity 4); con el CM a 50 Hz → cada 2 ciclos.
-  write_every_n_      = std::max(1, static_cast<int>(param_double(info_, "write_every_n_cycles", 2.0)));
+  write_every_n_      = std::max(1, static_cast<int>(param_double(info_, "write_every_n_cycles", 1.0)));
 
   if (wheel_radius_ <= 0.0 || max_velocity_mps_ <= 0.0) {
     RCLCPP_FATAL(logger(), "wheel_radius y max_velocity_mps deben ser > 0");
