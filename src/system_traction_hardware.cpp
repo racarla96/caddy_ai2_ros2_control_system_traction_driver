@@ -24,6 +24,12 @@ constexpr double MAX_V_MPS = (M_PI * WHEEL_DIAMETER_M) * ((MAX_RPM / 60.0) / GEA
 
 rclcpp::Logger logger() { return rclcpp::get_logger("SystemTractionHardware"); }
 
+double now_s()
+{
+  return std::chrono::duration<double>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 std::string param_str(const hardware_interface::HardwareInfo & info, const std::string & key,
                       const std::string & def)
 {
@@ -122,6 +128,9 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_activate(
   std::this_thread::sleep_for(std::chrono::seconds(reset_wait_s_));
 
   send_throttle(0.0);
+  last_interlock_ = -1;
+  fault_pending_ = false;
+  reset_until_s_ = 0.0;
   RCLCPP_INFO(logger(), "Tracción activa");
   return hardware_interface::CallbackReturn::SUCCESS;
 }
@@ -162,6 +171,20 @@ hardware_interface::return_type SystemTractionHardware::read(
   status_[MOTOR_RPM]       = driver_->get_motor_rpm();
   status_[CURRENT_RMS]     = driver_->get_current_rms();
 
+  // Reset automático del Curtis
+  // (la primera lectura tras activar solo fija el estado: on_activate ya resetea)
+  const int interlock = driver_->get_interlock() ? 1 : 0;
+  if (last_interlock_ == 0 && interlock == 1) {
+    send_reset("flanco de subida del Interlock");
+  }
+  if (driver_->get_last_update_0x227_frame() > 0) {
+    last_interlock_ = interlock;
+  }
+  // Durante el propio reset el bit de fallo no cuenta
+  if (driver_->get_on_fault() && now_s() >= reset_until_s_) {
+    fault_pending_ = true;
+  }
+
   // Registrar solo los cambios de interlock / modo / fallo
   const int flags = (driver_->get_interlock() ? 1 : 0) | (driver_->get_on_fault() ? 2 : 0) |
                     (driver_->get_mode_auto() ? 4 : 0) | (driver_->get_mode_manual() ? 8 : 0) |
@@ -187,8 +210,34 @@ hardware_interface::return_type SystemTractionHardware::write(
   write_counter_ = 0;
   // NaN = sin controlador / sin referencia → parar
   const double v = std::isfinite(cmd_velocity_) ? cmd_velocity_ * wheel_radius_ : 0.0;
+
+  if (now_s() < reset_until_s_) {
+    return hardware_interface::return_type::OK;  // Curtis reiniciándose: sin consigna
+  }
+  if (fault_pending_) {
+    if (std::abs(v) < 1e-6) {
+      send_reset("fallo del Curtis con la consigna ya a 0");
+      return hardware_interface::return_type::OK;
+    }
+    // Con fallo no se insiste con acelerador: 0 hasta que la referencia baje a 0
+    RCLCPP_WARN_THROTTLE(logger(), steady_clock_, 2000,
+      "Curtis en fallo (código %d): consigna forzada a 0. Deja la referencia a 0 para "
+      "resetearlo.", driver_->get_fault_code());
+    send_throttle(0.0);
+    return hardware_interface::return_type::OK;
+  }
   send_throttle(velocity_sign_ * v);
   return hardware_interface::return_type::OK;
+}
+
+void SystemTractionHardware::send_reset(const char * why)
+{
+  struct can_frame reset_frame{};
+  driver_->create_0x226_frame(&reset_frame, 0, /*reset=*/true);
+  can_->write(reset_frame);
+  fault_pending_ = false;
+  reset_until_s_ = now_s() + static_cast<double>(reset_wait_s_);
+  RCLCPP_WARN(logger(), "Reset del Curtis (%s): sin consigna durante %d s", why, reset_wait_s_);
 }
 
 void SystemTractionHardware::send_throttle(double velocity_mps)
