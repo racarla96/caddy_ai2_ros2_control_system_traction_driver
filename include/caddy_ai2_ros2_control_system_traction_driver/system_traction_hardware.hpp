@@ -8,7 +8,6 @@
 #include "hardware_interface/hardware_info.hpp"
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
-#include "rclcpp/clock.hpp"
 #include "rclcpp/macros.hpp"
 #include "rclcpp_lifecycle/state.hpp"
 
@@ -61,7 +60,6 @@ public:
 
 private:
   void send_throttle(double velocity_mps);
-  void send_reset(const char * why);
 
   // Parámetros
   std::string can_interface_name_;
@@ -71,15 +69,6 @@ private:
   int    reset_wait_s_ = 5;          // espera tras el reset del Curtis
   int    write_every_n_ = 2;         // enviar 0x226 cada N ciclos (50 Hz / 2 = 25 Hz)
   int    write_counter_ = 0;
-
-  // Reset automático del Curtis (fallo enclavado que solo borra la trama de reset):
-  //  - en cada flanco de subida del Interlock (el PLC vuelve a dar marcha);
-  //  - tras ver el bit de fallo, en cuanto la consigna vuelve a 0.
-  // Mientras dura el reset (reset_wait_s) no se envía consigna.
-  int    last_interlock_ = -1;       // -1 = aún sin lectura tras activar
-  rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
-  bool   fault_pending_ = false;
-  double reset_until_s_ = 0.0;       // tiempo monotónico (s) hasta el que se espera
 
   std::unique_ptr<SocketCANInterface> can_;
   std::unique_ptr<TractionDriver> driver_;
