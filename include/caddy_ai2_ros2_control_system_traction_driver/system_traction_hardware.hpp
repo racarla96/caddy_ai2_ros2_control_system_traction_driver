@@ -67,6 +67,8 @@ private:
   double max_velocity_mps_ = 1.0;    // límite de la consigna
   double velocity_sign_ = 1.0;       // +1 / -1 si el sentido sale invertido
   int    reset_wait_s_ = 5;          // espera tras el reset del Curtis
+  int    write_every_n_ = 2;         // enviar 0x226 cada N ciclos (50 Hz / 2 = 25 Hz)
+  int    write_counter_ = 0;
 
   std::unique_ptr<SocketCANInterface> can_;
   std::unique_ptr<TractionDriver> driver_;

@@ -62,6 +62,9 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_init(
   max_velocity_mps_   = param_double(info_, "max_velocity_mps", 1.0);
   velocity_sign_      = param_double(info_, "velocity_sign", 1.0) < 0.0 ? -1.0 : 1.0;
   reset_wait_s_       = static_cast<int>(param_double(info_, "reset_wait_s", 5.0));
+  // El TractionDriverController que se probó en el coche enviaba la consigna a 25 Hz
+  // (CM 100 Hz, write_multiplicity 4); con el CM a 50 Hz → cada 2 ciclos.
+  write_every_n_      = std::max(1, static_cast<int>(param_double(info_, "write_every_n_cycles", 2.0)));
 
   if (wheel_radius_ <= 0.0 || max_velocity_mps_ <= 0.0) {
     RCLCPP_FATAL(logger(), "wheel_radius y max_velocity_mps deben ser > 0");
@@ -70,9 +73,9 @@ hardware_interface::CallbackReturn SystemTractionHardware::on_init(
 
   RCLCPP_INFO(logger(),
     "on_init OK — CAN:%s  joint:%s  r=%.3f m  límite ±%.2f m/s  signo %+.0f  "
-    "(fondo de escala throttle %.2f m/s)",
+    "(fondo de escala throttle %.2f m/s)  0x226 cada %d ciclos",
     can_interface_name_.c_str(), info_.joints[0].name.c_str(), wheel_radius_,
-    max_velocity_mps_, velocity_sign_, MAX_V_MPS);
+    max_velocity_mps_, velocity_sign_, MAX_V_MPS, write_every_n_);
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -178,6 +181,10 @@ hardware_interface::return_type SystemTractionHardware::write(
   if (!can_ || !driver_) {
     return hardware_interface::return_type::OK;
   }
+  if (++write_counter_ < write_every_n_) {
+    return hardware_interface::return_type::OK;
+  }
+  write_counter_ = 0;
   // NaN = sin controlador / sin referencia → parar
   const double v = std::isfinite(cmd_velocity_) ? cmd_velocity_ * wheel_radius_ : 0.0;
   send_throttle(velocity_sign_ * v);
