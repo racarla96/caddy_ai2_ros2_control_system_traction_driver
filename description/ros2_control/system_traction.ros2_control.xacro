@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Tracción (Curtis) como hardware de ros2_control, para encadenarla con
+       bicycle_steering_controller en el mismo controller_manager que la dirección. -->
+  <xacro:macro name="system_traction_ros2_control"
+               params="joint_name:=traction_joint wheel_radius:=0.235 max_velocity_mps:=1.0">
+    <ros2_control name="traction_system" type="system">
+      <hardware>
+        <plugin>caddy_ai2_ros2_control_system_traction_driver/SystemTractionHardware</plugin>
+        <param name="can_interface_name">can_trac_drv</param>
+        <!-- Radio de rueda: el mismo que usa bicycle_steering_controller -->
+        <param name="wheel_radius">${wheel_radius}</param>
+        <!-- Límite de la consigna en m/s (pruebas: 1,0) -->
+        <param name="max_velocity_mps">${max_velocity_mps}</param>
+        <!-- -1 si al mandar velocidad positiva el coche va hacia atrás -->
+        <param name="velocity_sign">1</param>
+        <param name="reset_wait_s">5</param>
+      </hardware>
+      <joint name="${joint_name}">
+        <command_interface name="velocity"/>
+        <state_interface name="velocity"/>
+        <state_interface name="position"/>
+      </joint>
+      <gpio name="traction_status">
+        <state_interface name="interlock"/>
+        <state_interface name="on_fault"/>
+        <state_interface name="mode_auto"/>
+        <state_interface name="mode_manual"/>
+        <state_interface name="fault_code"/>
+        <state_interface name="battery_voltage"/>
+        <state_interface name="motor_rpm"/>
+        <state_interface name="current_rms"/>
+      </gpio>
+    </ros2_control>
+  </xacro:macro>
+</robot>

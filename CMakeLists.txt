@@ -9,6 +9,7 @@ export_windows_symbols()
 set(THIS_PACKAGE_INCLUDE_DEPENDS
   controller_interface
   generate_parameter_library
+  hardware_interface
   pluginlib
   rclcpp
   rclcpp_lifecycle
@@ -30,6 +31,7 @@ generate_parameter_library(
 add_library(${PROJECT_NAME} SHARED
   src/traction_driver_controller.cpp
   src/traction_driver.cpp
+  src/system_traction_hardware.cpp
 )
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME} PUBLIC
@@ -43,6 +45,7 @@ target_link_libraries(${PROJECT_NAME}
     traction_driver_controller_parameters
     caddy_ai2_ros2_common::socketcan_interface
     controller_interface::controller_interface
+    hardware_interface::hardware_interface
     pluginlib::pluginlib
     rclcpp::rclcpp
     rclcpp_lifecycle::rclcpp_lifecycle
@@ -58,6 +61,7 @@ set_source_files_properties(
 
 # Export the plugin description
 pluginlib_export_plugin_description_file(controller_interface plugin_description.xml)
+pluginlib_export_plugin_description_file(hardware_interface caddy_ai2_ros2_control_system_traction_driver_hardware.xml)
 
 install(
   DIRECTORY include/

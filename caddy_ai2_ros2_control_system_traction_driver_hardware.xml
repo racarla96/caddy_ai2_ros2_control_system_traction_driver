@@ -1,0 +1,12 @@
+<library path="caddy_ai2_ros2_control_system_traction_driver">
+  <class
+    name="caddy_ai2_ros2_control_system_traction_driver/SystemTractionHardware"
+    type="caddy_ai2_ros2_control_system_traction_driver::SystemTractionHardware"
+    base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Hardware interface of the Caddy AI2 Curtis traction (CAN). One joint with a
+      velocity command [rad/s of the wheel] and velocity/position states, plus a
+      traction_status GPIO (interlock, fault, mode, battery...).
+    </description>
+  </class>
+</library>
